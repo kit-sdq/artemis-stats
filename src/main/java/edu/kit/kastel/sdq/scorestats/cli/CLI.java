@@ -37,6 +37,7 @@ import edu.kit.kastel.sdq.scorestats.config.ReportBuilder;
 import edu.kit.kastel.sdq.scorestats.core.assessment.Assessments;
 import edu.kit.kastel.sdq.scorestats.input.ConfigFileMapper;
 import edu.kit.kastel.sdq.scorestats.input.GroupFileParser;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -111,7 +112,7 @@ public class CLI {
 
             try {
                 arguments.outDir.mkdirs();
-            } catch (SecurityException e) {
+            } catch (SecurityException _) {
                 logger.error("Could not access the directory '%s'".formatted(arguments.outDir));
                 return;
             }
@@ -127,19 +128,7 @@ public class CLI {
                 return;
             }
 
-            GroupFileParser parser = new GroupFileParser();
-            Map<String, Set<String>> groups = new HashMap<>();
-            File[] groupFiles = arguments.groupsDir == null ? new File[0] : arguments.groupsDir.listFiles();
-            for (File file : groupFiles) {
-                Set<String> students;
-                try {
-                    students = parser.parse(file);
-                } catch (FileNotFoundException e) {
-                    continue;
-                }
-
-                groups.put(file.getName().replaceFirst("[.][^.]+$", ""), students);
-            }
+            Map<String, Set<String>> groups = getGroups(arguments);
 
             for (var entry : configs.entrySet()) {
                 ProgrammingExercise exercise = entry.getKey();
@@ -150,7 +139,7 @@ public class CLI {
                 logger.info("Loading data...");
                 Assessments assessments;
                 try {
-                    assessments = this.loadAssessments(config, exercise);
+                    assessments = CLI.loadAssessments(config, exercise);
                 } catch (ArtemisNetworkException | AnnotationMappingException e) {
                     logger.error("Error while loading data.");
                     logger.error(e.getMessage());
@@ -174,6 +163,23 @@ public class CLI {
         }
     }
 
+    private static @NonNull Map<String, Set<String>> getGroups(Arguments arguments) {
+        GroupFileParser parser = new GroupFileParser();
+        Map<String, Set<String>> groups = new HashMap<>();
+        File[] groupFiles = arguments.groupsDir == null ? new File[0] : arguments.groupsDir.listFiles();
+        for (File file : groupFiles) {
+            Set<String> students;
+            try {
+                students = parser.parse(file);
+            } catch (FileNotFoundException _) {
+                continue;
+            }
+
+            groups.put(file.getName().replaceFirst("[.][^.]+$", ""), students);
+        }
+        return groups;
+    }
+
     private static @Nullable String getCredentialError(Arguments arguments) {
         String credentialError = null;
         if (arguments.password == null && arguments.token == null) {
@@ -186,7 +192,7 @@ public class CLI {
         return credentialError;
     }
 
-    private Assessments loadAssessments(GradingConfig config, ProgrammingExercise exercise) throws ArtemisNetworkException, AnnotationMappingException {
+    private static Assessments loadAssessments(GradingConfig config, ProgrammingExercise exercise) throws ArtemisNetworkException, AnnotationMappingException {
         Collection<ProgrammingSubmissionWithResults> submissions = exercise.fetchAllSubmissions();
 
         Map<String, Assessment> assessments = HashMap.newHashMap(submissions.size());
@@ -220,7 +226,7 @@ public class CLI {
         return new Assessments(skippedStudents, assessments);
     }
 
-    private Assessment tryOpenAssessment(PackedAssessment assessment, GradingConfig config) {
+    private static Assessment tryOpenAssessment(PackedAssessment assessment, GradingConfig config) {
         if (assessment == null) {
             return null;
         }
