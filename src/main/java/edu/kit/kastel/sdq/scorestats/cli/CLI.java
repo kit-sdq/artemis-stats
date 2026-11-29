@@ -1,4 +1,4 @@
-/* Licensed under EPL-2.0 2023-2025. */
+/* Licensed under EPL-2.0 2023-2026. */
 package edu.kit.kastel.sdq.scorestats.cli;
 
 import java.io.File;
@@ -37,6 +37,7 @@ import edu.kit.kastel.sdq.scorestats.config.ReportBuilder;
 import edu.kit.kastel.sdq.scorestats.core.assessment.Assessments;
 import edu.kit.kastel.sdq.scorestats.input.ConfigFileMapper;
 import edu.kit.kastel.sdq.scorestats.input.GroupFileParser;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -45,10 +46,18 @@ public class CLI {
 
     public void run(String[] args) {
         Arguments arguments = new Arguments();
+        JCommander jCommander = JCommander.newBuilder().addObject(arguments).build();
         try {
-            JCommander.newBuilder().addObject(arguments).build().parse(args);
+            jCommander.parse(args);
         } catch (ParameterException e) {
+            logger.error(e.getMessage());
             e.getJCommander().usage();
+            return;
+        }
+        String credentialError = getCredentialError(arguments);
+        if (credentialError != null) {
+            logger.error(credentialError);
+            jCommander.usage();
             return;
         }
 
@@ -56,7 +65,11 @@ public class CLI {
 
         ArtemisConnection connection;
         try {
-            connection = ArtemisConnection.connectWithUsernamePassword(artemis, arguments.username, arguments.password);
+            if (arguments.token != null) {
+                connection = ArtemisConnection.fromToken(artemis, arguments.token);
+            } else {
+                connection = ArtemisConnection.connectWithUsernamePassword(artemis, arguments.username, arguments.password);
+            }
         } catch (ArtemisNetworkException e) {
             logger.error("Failed to login!");
             logger.error(e.getMessage(), e);
@@ -161,6 +174,18 @@ public class CLI {
         }
     }
 
+    private static @Nullable String getCredentialError(Arguments arguments) {
+        String credentialError = null;
+        if (arguments.password == null && arguments.token == null) {
+            credentialError = "Either a password (-p) or a token (-t) is required.";
+        } else if (arguments.password != null && arguments.token != null) {
+            credentialError = "Provide either a password (-p) or a token (-t), not both.";
+        } else if (arguments.token == null && arguments.username == null) {
+            credentialError = "A user name (-u) is required when logging in with a password.";
+        }
+        return credentialError;
+    }
+
     private Assessments loadAssessments(GradingConfig config, ProgrammingExercise exercise) throws ArtemisNetworkException, AnnotationMappingException {
         Collection<ProgrammingSubmissionWithResults> submissions = exercise.fetchAllSubmissions();
 
@@ -206,7 +231,8 @@ public class CLI {
             // Artemis4j is not perfect and might crash while loading an assessment.
             // If a crash occurs, the student will be skipped.
             var submission = assessment.submission();
-            logger.error("Error while loading assessment for student %s, submission id: %d".formatted(submission.getParticipantIdentifier(), submission.getId()), e);
+            logger.error(
+                    "Error while loading assessment for student %s, submission id: %d".formatted(submission.getParticipantIdentifier(), submission.getId()), e);
             return null;
         }
     }
