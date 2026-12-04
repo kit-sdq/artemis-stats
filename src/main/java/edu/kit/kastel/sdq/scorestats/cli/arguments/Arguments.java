@@ -1,4 +1,4 @@
-/* Licensed under EPL-2.0 2023-2024. */
+/* Licensed under EPL-2.0 2023-2026. */
 package edu.kit.kastel.sdq.scorestats.cli.arguments;
 
 import java.io.File;
@@ -18,11 +18,14 @@ public class Arguments {
     @Parameter(names = { "-host", "-h" }, description = "Artemis host", required = true)
     public String host;
 
-    @Parameter(names = { "-user", "-u" }, description = "Artemis user name", required = true)
+    @Parameter(names = { "-user", "-u" }, description = "Artemis user name. Required unless a token is provided.")
     public String username;
 
-    @Parameter(names = { "-password", "-p" }, description = "Artemis password", password = true, required = true)
+    @Parameter(names = { "-password", "-p" }, description = "Artemis password. Required unless a token is provided.", password = true)
     public String password;
+
+    @Parameter(names = { "-token", "-t" }, description = "Artemis access token. Alternative to user name and password.")
+    public String token;
 
     @Parameter(names = { "-output", "-o" }, description = "The output directory.", converter = FileConverter.class)
     public File outDir = new File("./stats");
