@@ -1,4 +1,4 @@
-/* Licensed under EPL-2.0 2023-2025. */
+/* Licensed under EPL-2.0 2023-2026. */
 package edu.kit.kastel.sdq.scorestats.cli;
 
 import java.io.File;
@@ -37,6 +37,8 @@ import edu.kit.kastel.sdq.scorestats.config.ReportBuilder;
 import edu.kit.kastel.sdq.scorestats.core.assessment.Assessments;
 import edu.kit.kastel.sdq.scorestats.input.ConfigFileMapper;
 import edu.kit.kastel.sdq.scorestats.input.GroupFileParser;
+import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -45,10 +47,18 @@ public class CLI {
 
     public void run(String[] args) {
         Arguments arguments = new Arguments();
+        JCommander jCommander = JCommander.newBuilder().addObject(arguments).build();
         try {
-            JCommander.newBuilder().addObject(arguments).build().parse(args);
+            jCommander.parse(args);
         } catch (ParameterException e) {
+            logger.error(e.getMessage());
             e.getJCommander().usage();
+            return;
+        }
+        String credentialError = getCredentialError(arguments);
+        if (credentialError != null) {
+            logger.error(credentialError);
+            jCommander.usage();
             return;
         }
 
@@ -56,7 +66,11 @@ public class CLI {
 
         ArtemisConnection connection;
         try {
-            connection = ArtemisConnection.connectWithUsernamePassword(artemis, arguments.username, arguments.password);
+            if (arguments.token != null) {
+                connection = ArtemisConnection.fromToken(artemis, arguments.token);
+            } else {
+                connection = ArtemisConnection.connectWithUsernamePassword(artemis, arguments.username, arguments.password);
+            }
         } catch (ArtemisNetworkException e) {
             logger.error("Failed to login!");
             logger.error(e.getMessage(), e);
@@ -98,7 +112,7 @@ public class CLI {
 
             try {
                 arguments.outDir.mkdirs();
-            } catch (SecurityException e) {
+            } catch (SecurityException _) {
                 logger.error("Could not access the directory '%s'".formatted(arguments.outDir));
                 return;
             }
@@ -114,19 +128,7 @@ public class CLI {
                 return;
             }
 
-            GroupFileParser parser = new GroupFileParser();
-            Map<String, Set<String>> groups = new HashMap<>();
-            File[] groupFiles = arguments.groupsDir == null ? new File[0] : arguments.groupsDir.listFiles();
-            for (File file : groupFiles) {
-                Set<String> students;
-                try {
-                    students = parser.parse(file);
-                } catch (FileNotFoundException e) {
-                    continue;
-                }
-
-                groups.put(file.getName().replaceFirst("[.][^.]+$", ""), students);
-            }
+            Map<String, Set<String>> groups = getGroups(arguments);
 
             for (var entry : configs.entrySet()) {
                 ProgrammingExercise exercise = entry.getKey();
@@ -137,7 +139,7 @@ public class CLI {
                 logger.info("Loading data...");
                 Assessments assessments;
                 try {
-                    assessments = this.loadAssessments(config, exercise);
+                    assessments = CLI.loadAssessments(config, exercise);
                 } catch (ArtemisNetworkException | AnnotationMappingException e) {
                     logger.error("Error while loading data.");
                     logger.error(e.getMessage());
@@ -161,7 +163,36 @@ public class CLI {
         }
     }
 
-    private Assessments loadAssessments(GradingConfig config, ProgrammingExercise exercise) throws ArtemisNetworkException, AnnotationMappingException {
+    private static @NonNull Map<String, Set<String>> getGroups(Arguments arguments) {
+        GroupFileParser parser = new GroupFileParser();
+        Map<String, Set<String>> groups = new HashMap<>();
+        File[] groupFiles = arguments.groupsDir == null ? new File[0] : arguments.groupsDir.listFiles();
+        for (File file : groupFiles) {
+            Set<String> students;
+            try {
+                students = parser.parse(file);
+            } catch (FileNotFoundException _) {
+                continue;
+            }
+
+            groups.put(file.getName().replaceFirst("[.][^.]+$", ""), students);
+        }
+        return groups;
+    }
+
+    private static @Nullable String getCredentialError(Arguments arguments) {
+        String credentialError = null;
+        if (arguments.password == null && arguments.token == null) {
+            credentialError = "Either a password (-p) or a token (-t) is required.";
+        } else if (arguments.password != null && arguments.token != null) {
+            credentialError = "Provide either a password (-p) or a token (-t), not both.";
+        } else if (arguments.token == null && arguments.username == null) {
+            credentialError = "A user name (-u) is required when logging in with a password.";
+        }
+        return credentialError;
+    }
+
+    private static Assessments loadAssessments(GradingConfig config, ProgrammingExercise exercise) throws ArtemisNetworkException, AnnotationMappingException {
         Collection<ProgrammingSubmissionWithResults> submissions = exercise.fetchAllSubmissions();
 
         Map<String, Assessment> assessments = HashMap.newHashMap(submissions.size());
@@ -195,7 +226,7 @@ public class CLI {
         return new Assessments(skippedStudents, assessments);
     }
 
-    private Assessment tryOpenAssessment(PackedAssessment assessment, GradingConfig config) {
+    private static Assessment tryOpenAssessment(PackedAssessment assessment, GradingConfig config) {
         if (assessment == null) {
             return null;
         }
@@ -206,7 +237,8 @@ public class CLI {
             // Artemis4j is not perfect and might crash while loading an assessment.
             // If a crash occurs, the student will be skipped.
             var submission = assessment.submission();
-            logger.error("Error while loading assessment for student %s, submission id: %d".formatted(submission.getParticipantIdentifier(), submission.getId()), e);
+            logger.error(
+                    "Error while loading assessment for student %s, submission id: %d".formatted(submission.getParticipantIdentifier(), submission.getId()), e);
             return null;
         }
     }

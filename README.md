@@ -91,10 +91,12 @@ Usage: <main class> [options]
   Options:
   * -host, -h
       Artemis host
-  * -user, -u
-      Artemis user name
-  * -password, -p
-      Artemis password
+    -user, -u
+      Artemis user name. Required unless a token is provided.
+    -password, -p
+      Artemis password. Required unless a token is provided.
+    -token, -t
+      Artemis access token. Alternative to user name and password.
     -configs, -c
       The directory containing the grading config files. A config file must
       contain the short name of its corresponding exercise. For exercises
@@ -113,7 +115,7 @@ Usage: <main class> [options]
       particularly significant.
 ```
 
-> :warning: Just add `-p` to the command. The script will then prompt the user for the password without printing the password.
+> :warning: Just add `-p` to the command. The script will then prompt the user for the password without printing the password. Alternatively, log in with an access token via `-token` / `-t` instead of `-user` and `-password`.
 
 ## Group files
 
